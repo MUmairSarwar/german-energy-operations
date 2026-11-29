@@ -23,7 +23,7 @@ def load_data(modified):
 
 daily, schedule, quality, quarter = load_data(path.stat().st_mtime_ns)
 months = sorted(daily.month.unique())
-selected = st.sidebar.multiselect('Months', months, default=months)
+selected = st.sidebar.multiselect('Months', months, default=months, key='months')
 capacity = st.sidebar.slider('Hypothetical process power (MW)', 0.1, 5.0, 1.0, 0.1)
 shift_cost = st.sidebar.number_input('Extra cost per changed day (EUR)', min_value=0.0, value=0.0, step=10.0)
 st.sidebar.caption('4 uninterrupted hours/day; baseline 08:00–12:00. Allowed starts 06:00–18:00. All times Europe/Berlin. These inputs are scenario assumptions, not measured site data.')
@@ -41,7 +41,7 @@ cols[1].metric('Negative-price duration', f'{q.negative_price.sum()*.25:,.2f} h'
 cols[2].metric('Gross scenario difference', f'€{gross:,.0f}')
 cols[3].metric('After assumed shift cost', f'€{gross-changed*shift_cost:,.0f}')
 st.caption(f'{len(q):,} expected quarter-hours • {len(s)} eligible operating days • {changed} changed starts. The shift-cost adjustment evaluates the gross-optimal schedule; it does not re-optimize it.')
-market, flexibility, checks, methods = st.tabs(['Market overview','Operating flexibility','Data quality','Method & sources'])
+market, flexibility, checks, methods, decisions = st.tabs(['Market overview','Operating flexibility','Data quality','Method & sources','Forecast & constraints'])
 with market:
     fig = px.line(d, x='local_date', y='mean_price_eur_mwh', labels={'local_date':'Local date','mean_price_eur_mwh':'EUR / MWh'}, title='Daily average day-ahead price', color_discrete_sequence=['#087f8c'])
     st.plotly_chart(fig, width='stretch')
@@ -73,3 +73,21 @@ with methods:
     st.markdown((ROOT / 'docs/methodology.md').read_text())
     st.json(json.loads((ROOT / 'data/provenance.json').read_text()))
 st.caption('Muhammad Umair Sarwar • Public data: Energy-Charts.info; prices: Bundesnetzagentur / SMARD.de • CC BY 4.0')
+
+with decisions:
+    scores_path = ROOT / 'reports/forecast_scores.csv'
+    if scores_path.exists():
+        scores = pd.read_csv(scores_path)
+        st.subheader('48-hour hourly price forecasts')
+        st.caption('Separate evaluation, not inputs to the scheduling benchmark. Final-vintage prices; no verified publication-time backtest. These tables cover all evaluation months and are independent of the sidebar scenario controls.')
+        models = st.multiselect('Forecast models', sorted(scores.model.unique()), default=sorted(scores.model.unique()), key='forecast_models')
+        visible = scores[scores.model.isin(models)]
+        st.plotly_chart(px.line(visible, x='fold', y='mae_eur_mwh', color='model', markers=True, labels={'mae_eur_mwh':'MAE EUR/MWh'}), width='stretch')
+        st.dataframe(visible, hide_index=True)
+        st.subheader('Re-optimized operating scenarios')
+        st.caption('Fixed assumptions listed in each row. Unlike the original sidebar adjustment, these schedules can keep 08:00 to avoid a move cost. Four consecutive hours remain mandatory.')
+        scenarios = pd.read_csv(ROOT / 'reports/scenarios.csv')
+        st.dataframe(scenarios, hide_index=True)
+        st.download_button('Download scenario comparison', scenarios.to_csv(index=False), 'scenarios.csv', 'text/csv')
+    else:
+        st.info('Re-run the pipeline to generate forecast and constrained-scenario reports.')

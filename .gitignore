@@ -7,3 +7,6 @@ warehouse/
 dbt/target/
 dbt/logs/
 .env
+
+# Full forecast row audit is regenerated and included in CI artifacts.
+reports/forecast_predictions.csv

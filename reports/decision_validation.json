@@ -1,0 +1,14 @@
+{
+  "scope": "historical 2025 snapshot; 48h hourly forecasts and independent constrained scheduling",
+  "forecast_rows": 17637,
+  "folds": 8,
+  "models": [
+    "last_observed",
+    "ridge",
+    "weekly_seasonal"
+  ],
+  "scenario_count": 7,
+  "legacy_cost_reconciliation": "passed",
+  "point_in_time_vintages_available": false,
+  "live_scheduling_enabled": false
+}

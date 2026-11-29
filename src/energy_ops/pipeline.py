@@ -40,6 +40,8 @@ def run() -> None:
     subprocess.run([dbt, 'docs', 'generate', *common], env=env, check=True)
     from .report import export_reports
     export_reports(path)
+    from .decision_report import export_decision_reports
+    export_decision_reports(path, ROOT / "reports")
 
 if __name__ == '__main__':
     argparse.ArgumentParser(description=__doc__).parse_args()
