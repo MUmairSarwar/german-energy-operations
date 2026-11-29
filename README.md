@@ -10,6 +10,26 @@ The answer is a retrospective scenario on public market data. It is not a measur
 
 ![Market analysis and scheduling scenario](reports/overview.png)
 
+## Forecasting and operational constraints
+
+The upgrade adds a **separate 48-hour hourly-price forecast evaluation** and **net-cost scheduling scenarios** while preserving the original SQL benchmark. [Decision summary](reports/decision_summary.md) · [Temporal and optimization contracts](docs/decision_methodology.md) · [Learning and interview guide](docs/learning_guide.md) · [Employer requirements](docs/upgrade_plan.md).
+
+Three fixed models are compared over eight expanding monthly folds (May–December 2025), using earlier prices and known calendar features. Training-only scaling, separate prior calibration and 48-hour label gaps protect information timing. The final-vintage source still prevents a verified publication-time backtest. Forecasts do **not** drive the scheduling scenarios.
+
+| Model | Evaluated hours | MAE EUR/MWh | RMSE EUR/MWh | Empirical 90% interval coverage |
+|---|---:|---:|---:|---:|
+| Last observed complete price | 5,879 | 34.08 | 51.53 | 89.4% |
+| Weekly seasonal | 5,879 | 29.97 | 46.95 | 88.4% |
+| Ridge, fixed penalty | 5,879 | 28.61 | 41.08 | 88.3% |
+
+Ridge has the lowest aggregate error here, but nominal interval coverage is not achieved. This is one historical evaluation, not a guaranteed production improvement. [Fold metrics](reports/forecast_scores.csv) and [diagnostic flags](reports/forecast_diagnostics.csv) expose variation over time.
+
+![Forecast error and interval coverage](reports/forecast_evaluation.svg)
+
+The new exact enumerator includes the 08:00 baseline and accounts for assumed move costs, permitted start windows and weekday-only operation. At 1 MW and EUR50 per changed day, the unrestricted net difference is EUR34,619.80 across 296 changed days. Restricting starts to 08:00–16:00 and operation to weekdays gives EUR26,152.43 across 261 eligible days, with 222 changed starts. These are different hypothetical operating scenarios, not measured savings or a like-for-like comparison across different calendars. [Scenario table](reports/scenarios.csv).
+
+The new dashboard tab displays these fixed experiments independently of sidebar controls. The original post-hoc shift-cost adjustment remains available and explicitly labelled.
+
 ## Results
 
 From the included snapshot of the 2025 data ([`reports/metrics.json`](reports/metrics.json)):
@@ -53,7 +73,7 @@ Only that day's day-ahead prices drive the choice; realised generation and load 
 - Wind/solar ratio: ratio of energy sums over quarters where all series are present, not an average of ratios.
 - Missing values are never filled with zero or carried forward.
 
-**Warehouse and tests.** Ingestion checks the snapshot's SHA-256 hash, required fields, array lengths, unique increasing timestamps, quarter-hour alignment, the price unit and non-negative physical quantities. dbt then builds six models (a staging join onto an expected time spine, a date dimension, a quarter-hour fact table, and daily, schedule and quality marts). The 20 dbt data tests cover full-year coverage, unique keys, the daylight-saving days, unit arithmetic and reconciliation of the schedule costs. The 24 pytest tests cover synthetic edge cases in the interval logic, SQL fixtures for the schedule and the dashboard controls. Both suites passed locally and in GitHub Actions for the recorded commit ([`reports/validation.json`](reports/validation.json)).
+**Warehouse and tests.** Ingestion checks the snapshot's SHA-256 hash, required fields, array lengths, unique increasing timestamps, quarter-hour alignment, the price unit and non-negative physical quantities. dbt then builds six models (a staging join onto an expected time spine, a date dimension, a quarter-hour fact table, and daily, schedule and quality marts). The 20 dbt data tests cover full-year coverage, unique keys, the daylight-saving days, unit arithmetic and reconciliation of the schedule costs. The original 24 pytest checks have been expanded to 42 tests covering temporal leakage, forecast metrics, timestamp precision, net-cost optimization, operating calendars and dashboard controls. The historical validation record remains in [`reports/validation.json`](reports/validation.json); current upgrade evidence is in [upgrade verification](reports/upgrade_verification.md).
 
 ```mermaid
 flowchart LR
@@ -65,7 +85,7 @@ flowchart LR
 
 **Dashboard** ([`app.py`](app.py)). Streamlit and Plotly. A reviewer can filter months, change the process power and subtract an assumed cost for each day the start moves. The schedule is not re-optimised under that cost, so the adjusted figure can turn negative, which is the point of the control.
 
-More detail is in the [methodology notes](docs/methodology.md).
+More detail is in the [original methodology notes](docs/methodology.md) and [upgrade methodology](docs/decision_methodology.md).
 
 ## Run locally
 
@@ -81,7 +101,7 @@ python -m pytest -q
 python -m streamlit run app.py
 ```
 
-Run the commands from the repository root in that order. Installation needs internet access. The pipeline works offline from the included snapshot and creates `warehouse/energy.duckdb`, which the dashboard tests and Streamlit app read. If a dbt test fails, the pipeline exits before exporting fresh reports and earlier reports stay on disk. The same steps are available as `make setup`, `make analyse`, `make test` and `make dashboard`.
+Run the commands from the repository root in that order. The large `reports/forecast_predictions.csv` audit is generated locally and included in CI report artifacts rather than committed. Installation needs internet access. The pipeline works offline from the included snapshot and creates `warehouse/energy.duckdb`, which the dashboard tests and Streamlit app read. If a dbt test fails, the pipeline exits before exporting fresh reports and earlier reports stay on disk. The same steps are available as `make setup`, `make analyse`, `make test` and `make dashboard`.
 
 To download the data again (only when intended, since the API may have revised values):
 
@@ -103,7 +123,10 @@ To run dbt directly, set `ENERGY_DB_PATH` to the absolute path of `warehouse/ene
 | `tests/` | Interval edge cases, SQL fixtures and dashboard tests |
 | `data/` | Compressed source snapshot, attribution and provenance |
 | `reports/` | Metrics, CSV marts, overview figure and executive summary |
-| `docs/` | Methodology |
+| `docs/` | Methodology, employer mapping, learning guide and career descriptions |
+| `src/energy_ops/forecast.py` | Past-only forecast features, ridge and chronological evaluation |
+| `src/energy_ops/scenarios.py` | Exact independent-day net-cost optimization |
+| `src/energy_ops/decision_report.py` | Forecast/scenario exports and legacy reconciliation |
 
 ## Limitations
 
@@ -111,7 +134,7 @@ To run dbt directly, set `ENERGY_DB_PATH` to the absolute path of `warehouse/ene
 - The process is hypothetical, with constant power and the same rule on every day including weekends.
 - Prices are for the DE-LU bidding zone while generation and load are German national series, so the generation figures are context only.
 - The year and the switch to 15-minute prices are fixed to 2025. Using another year would need the interval rule and tests to be updated.
-- The project runs locally on DuckDB, dbt and Streamlit. It does not include Power BI, Airflow, a cloud warehouse or a production deployment. A more realistic operating calendar and a BI semantic model would be reasonable next steps.
+- The project runs locally on DuckDB, dbt and Streamlit. It does not include Power BI, Airflow, a cloud warehouse or a production deployment. The new weekday calendar and start-window constraints remain illustrative; holidays, maintenance and site-specific production constraints are still unmodelled.
 
 ## Sources and licences
 
